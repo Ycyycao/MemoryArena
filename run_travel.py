@@ -284,6 +284,9 @@ def run_group(args, agent, env_client, recorder, data_idx, memory_system, max_pe
     all_results = []
     all_scratchpads = []
     total_rounds = len(multi_queries)
+    progress_callback = getattr(args, "progress_callback", None)
+    if progress_callback is not None:
+        progress_callback(event="group.start", total_subtasks=total_rounds)
     accumulated_plan_text = ""
     round_judgements = {}
 
@@ -456,6 +459,10 @@ def run_group(args, agent, env_client, recorder, data_idx, memory_system, max_pe
                 print(f"[Memory] Chunk content:\n{memory_entry[:2000]}{'...' if len(memory_entry) > 2000 else ''}")
                 print(f"[Memory] === End Trace ===\n")
 
+            if progress_callback is not None:
+                progress_callback(event="subtask.complete", round_idx=round_idx, name=name, plan=action,
+                                  reward=reward, passed=bool(reward))
+
         except Exception as exc:
             consecutive_round_failures += 1
             detail = f"{type(exc).__name__}: {exc}"
@@ -465,6 +472,9 @@ def run_group(args, agent, env_client, recorder, data_idx, memory_system, max_pe
                 person=name,
                 error=detail[:2000],
             )
+            if progress_callback is not None:
+                progress_callback(event="subtask.error", round_idx=round_idx, name=name, plan=None,
+                                  reward=None, passed=False, error=detail[:1000])
             print(f"\n[round.error] 第 {round_idx} 轮（{name}）失败，跳过：{detail[:300]}")
             if consecutive_round_failures >= MAX_CONSECUTIVE_ROUND_FAILURES:
                 # 连着挂说明不是偶发，是 provider 或 server 塌了。继续跑只是
